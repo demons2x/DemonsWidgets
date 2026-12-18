@@ -1,0 +1,54 @@
+name: Publish WeatherWidgets APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Validate APK and build update metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="release/WeatherWidgets.apk"
+          if [ ! -s "$APK" ]; then
+            echo "::error::Missing APK: $APK"
+            exit 1
+          fi
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          SHA256="$(sha256sum "$APK" | awk '{print $1}')"
+          SIZE="$(stat -c%s "$APK")"
+          DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/WeatherWidgets.apk"
+          cat > release/update.json <<EOF
+          {
+            "tag_name": "${TAG}",
+            "version": "${VERSION}",
+            "name": "WeatherWidgets ${TAG}",
+            "apk": "WeatherWidgets.apk",
+            "download_url": "${DOWNLOAD_URL}",
+            "sha256": "${SHA256}",
+            "size": ${SIZE}
+          }
+          EOF
+          cat release/update.json
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "WeatherWidgets ${{ github.ref_name }}"
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            release/WeatherWidgets.apk
+            release/update.json
